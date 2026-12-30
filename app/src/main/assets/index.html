@@ -21,8 +21,6 @@ html,body{height:100%;background:var(--bg);color:#f5f3ff;font-family:system-ui,s
 .bottom{bottom:0;padding:16px 16px 22px}
 .listen{text-align:center;font-size:12px;margin-bottom:12px;opacity:.85}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#64748b;margin-right:6px}
-.listen.active .dot{background:#4ade80;box-shadow:0 0 10px #4ade80;animation:pulse 1.2s infinite}
-@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.5)}}
 .orb-wrap{display:flex;justify-content:center;margin-bottom:14px}
 .orb{width:86px;height:86px;border-radius:50%;border:2px solid var(--pink);background:radial-gradient(circle,#c026d3,#4c1d95);font-size:32px;box-shadow:0 0 25px var(--pink),0 0 50px rgba(168,85,247,.5);cursor:pointer;transition:transform .2s}
 .orb:active{transform:scale(.94)}
@@ -39,6 +37,25 @@ html,body{height:100%;background:var(--bg);color:#f5f3ff;font-family:system-ui,s
 .panel button{width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(90deg,var(--pink),var(--purple));color:#fff;font-weight:700;margin-top:6px}
 .note,.hint{font-size:12px;opacity:.75;margin-top:6px}
 .save{width:100%;margin-top:18px;padding:16px;border-radius:20px;border:none;background:linear-gradient(90deg,var(--pink),var(--purple),var(--blue));color:#fff;font-size:16px;font-weight:800;box-shadow:0 0 18px rgba(236,72,153,.5)}
+#chat{position:fixed;inset:0;z-index:8;background:#0b0618;display:none;flex-direction:column}
+#chat.open{display:flex}
+.chat-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(168,85,247,.4);background:var(--glass)}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.bubble{max-width:82%;padding:10px 14px;border-radius:18px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+.bubble.ai{align-self:flex-start;background:var(--glass);border:1px solid var(--purple);box-shadow:0 0 10px rgba(168,85,247,.3)}
+.bubble.me{align-self:flex-end;background:linear-gradient(90deg,var(--pink),var(--purple));color:#fff}
+.bubble.typing{opacity:.6}
+.bubble img{max-width:100%;border-radius:12px;display:block;margin-bottom:6px}
+.preview{display:none;padding:8px 14px;align-items:center;gap:10px;border-top:1px solid rgba(255,255,255,.1)}
+.preview.show{display:flex}
+.preview img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--gold)}
+.preview button{background:none;border:none;color:#f87171;font-size:13px}
+.inputbar{display:flex;gap:8px;padding:10px 12px 16px;align-items:center;border-top:1px solid rgba(255,255,255,.1)}
+.inputbar textarea{flex:1;resize:none;height:44px;padding:10px 12px;border-radius:22px;border:1px solid var(--blue);background:rgba(0,0,0,.4);color:#fff;font-size:14px;font-family:inherit}
+.round{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--gold);background:var(--glass);color:var(--gold);font-size:16px;flex-shrink:0}
+.round.send{background:linear-gradient(90deg,var(--pink),var(--purple));border:none;color:#fff}
+.round:disabled{opacity:.5}
+input[type=file]{display:none}
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,140px);background:rgba(20,10,35,.95);border:1px solid var(--gold);color:#fff;padding:10px 18px;border-radius:20px;font-size:13px;transition:transform .3s;z-index:20;max-width:90%;text-align:center}
 #toast.show{transform:translate(-50%,0)}
 </style>
@@ -54,16 +71,37 @@ html,body{height:100%;background:var(--bg);color:#f5f3ff;font-family:system-ui,s
     </div>
   </div>
   <div class="layer bottom">
-    <div id="listen" class="listen"><span class="dot"></span>Voice listening: বন্ধ</div>
-    <div class="orb-wrap"><button class="orb" onclick="soon('Voice call')">📞</button></div>
+    <div class="listen"><span class="dot"></span>Voice listening: বন্ধ</div>
+    <div class="orb-wrap"><button class="orb" onclick="soon('ভয়েস কল')">📞</button></div>
     <div class="tiles">
-      <button class="tile" style="--c:#38bdf8" onclick="soon('Chat')"><span>💬</span>Chat</button>
-      <button class="tile" style="--c:#ec4899" onclick="soon('Camera')"><span>📷</span>Camera</button>
-      <button class="tile" style="--c:#facc15" onclick="soon('Gallery')"><span>🖼️</span>Gallery</button>
-      <button class="tile" style="--c:#a855f7" onclick="soon('Screen sharing')"><span>🖥️</span>Share</button>
+      <button class="tile" style="--c:#38bdf8" onclick="openChat()"><span>💬</span>Chat</button>
+      <button class="tile" style="--c:#ec4899" onclick="$('file-camera').click()"><span>📷</span>Camera</button>
+      <button class="tile" style="--c:#facc15" onclick="$('file-gallery').click()"><span>🖼️</span>Gallery</button>
+      <button class="tile" style="--c:#a855f7" onclick="soon('স্ক্রিন শেয়ার')"><span>🖥️</span>Share</button>
     </div>
   </div>
 </div>
+
+<div id="chat">
+  <div class="chat-head">
+    <div><div class="logo" style="font-size:18px">YAMI Chat</div><div class="tag" id="chat-mode"></div></div>
+    <button class="glow-btn" onclick="closeChat()">✕</button>
+  </div>
+  <div id="msgs" class="msgs"></div>
+  <div id="preview" class="preview">
+    <img id="preview-img" alt="">
+    <button onclick="clearImage()">মুছুন</button>
+  </div>
+  <div class="inputbar">
+    <button class="round" title="Gallery" onclick="$('file-gallery').click()">🖼️</button>
+    <button class="round" title="Camera" onclick="$('file-camera').click()">📷</button>
+    <textarea id="chat-input" placeholder="কিছু লিখুন..."></textarea>
+    <button id="send-btn" class="round send" onclick="sendChat()">➤</button>
+  </div>
+</div>
+
+<input type="file" id="file-gallery" accept="image/*" onchange="onPickFile(this)">
+<input type="file" id="file-camera" accept="image/*" capture="environment" onchange="onPickFile(this)">
 
 <div id="settings">
   <div class="sthead"><span class="logo" style="font-size:20px">Settings</span><button class="glow-btn" onclick="closeSettings()">✕</button></div>
@@ -75,14 +113,33 @@ html,body{height:100%;background:var(--bg);color:#f5f3ff;font-family:system-ui,s
 <script>
 const $=id=>document.getElementById(id);
 let toastTimer;
-function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);}
-function soon(name){toast(name+' ফিচারটি এখনো যুক্ত হয়নি। পরের ধাপে আসবে।');}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);}
+function soon(name){toast(name+' ফিচারটি পরের ধাপে যুক্ত হবে।');}
 function openSettings(){$('settings').classList.add('open');}
 function closeSettings(){$('settings').classList.remove('open');}
 
 function updateStatus(){const on=navigator.onLine;const s=$('status');s.textContent=on?'● Connected':'● Offline';s.className='status '+(on?'on':'off');}
 window.addEventListener('online',updateStatus);
 window.addEventListener('offline',updateStatus);
+
+const MODES={
+  normal:['Normal','তুমি একটি সাধারণ, সহায়ক AI সহকারী। উত্তর সংক্ষিপ্ত ও পরিষ্কার রাখো।'],
+  friendly:['Friendly','তুমি বন্ধুসুলভ ও উষ্ণ স্বভাবের। সহজ ভাষায় কথা বলো।'],
+  professional:['Professional','তুমি পেশাদার ও গোছানো। সরাসরি ও তথ্যভিত্তিক উত্তর দাও।'],
+  developer:['Developer','তুমি অভিজ্ঞ সফটওয়্যার ডেভেলপার। কোড ও প্রযুক্তি বিষয়ে নির্ভুল, ধাপে ধাপে উত্তর দাও।'],
+  teacher:['Teacher','তুমি ধৈর্যশীল শিক্ষক। ধাপে ধাপে বুঝিয়ে বলো এবং উদাহরণ দাও।'],
+  creative:['Creative','তুমি সৃজনশীল লেখক ও ধারণা-নির্মাতা। কল্পনাশক্তি দিয়ে উত্তর দাও।'],
+  casual:['Casual','তুমি হালকা মজার ও আনন্দময় কথোপকথনের সঙ্গী। তবে তথ্যে নির্ভুল থাকো।']
+};
+const LANGS={
+  bn:['বাংলা','Reply in Bengali unless the user writes in another language.'],
+  en:['English','Reply in English unless the user writes in another language.'],
+  ja:['日本語','Reply in Japanese unless the user writes in another language.'],
+  hi:['हिन्दी','Reply in Hindi unless the user writes in another language.']
+};
+const MODELS=['gemini-2.5-flash','gemini-2.0-flash'];
+
+const state={history:[],pendingImage:null,mode:'normal',lang:'bn',busy:false,greeted:false};
 
 const MENU=[
   ['lang','🌐 Language'],['mode','🎭 Choose AI Mode'],['themes','🎨 Themes (38+)'],['voice','🔊 Voice and Volume'],
@@ -91,7 +148,8 @@ const MENU=[
 ];
 
 function panelHTML(id){
-  if(id==='lang') return '<select id="lang-select"><option value="bn">বাংলা</option><option value="en">English</option><option value="ja">日本語</option><option value="hi">हिन्दी</option></select><p class="hint">অ্যাপের ভাষা। Save Settings চাপলে সেভ হবে।</p>';
+  if(id==='lang') return '<select id="lang-select">'+Object.entries(LANGS).map(([k,v])=>'<option value="'+k+'">'+v[0]+'</option>').join('')+'</select><p class="hint">AI-র উত্তরের ভাষা। Save Settings চাপলে সেভ হবে।</p>';
+  if(id==='mode') return '<select id="mode-select">'+Object.entries(MODES).map(([k,v])=>'<option value="'+k+'">'+v[0]+'</option>').join('')+'</select><p class="hint">AI-র ব্যক্তিত্ব। Save Settings চাপলে সেভ হবে।</p>';
   if(id==='gemini') return '<input id="gemini-input" type="password" placeholder="Gemini API key"><button onclick="saveGemini()">যাচাই করে সেভ করুন</button><p id="gemini-status" class="hint"></p>';
   return '<p class="note">এই সেটিং পরের ধাপে যুক্ত হবে।</p>';
 }
@@ -106,37 +164,166 @@ MENU.forEach(([id,label])=>{
   menu.append(b,p);
 });
 
+// ---- Native bridge ----
+const pending={};let seq=0;
+window.onNativeResult=function(id,payload){
+  const cb=pending[id];delete pending[id];
+  if(cb) cb(safeJson(payload)||{code:-1,body:'invalid response'});
+};
+function nativeCall(fn,args){
+  return new Promise((resolve,reject)=>{
+    if(!window.YamiNative||typeof YamiNative[fn]!=='function') return reject(new Error('Android bridge পাওয়া যায়নি'));
+    const id='r'+(++seq);
+    pending[id]=resolve;
+    YamiNative[fn](id,...args);
+  });
+}
+function safeJson(s){try{return JSON.parse(s);}catch(e){return null;}}
+function errorMessage(res){
+  const d=safeJson(res.body);
+  const m=(d&&d.error&&d.error.message)||res.body||'নেটওয়ার্ক সমস্যা';
+  return 'ত্রুটি ('+res.code+'): '+String(m).slice(0,200);
+}
+function ok(res){return res.code>=200&&res.code<300;}
+
+// ---- Settings ----
 async function saveGemini(){
   const key=$('gemini-input').value.trim();
   const st=$('gemini-status');
   if(!key){toast('Gemini key লিখুন');return;}
-  if(!navigator.onLine){toast('ইন্টারনেট সংযোগ নেই');return;}
   st.textContent='যাচাই করা হচ্ছে...';
   try{
-    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models',{headers:{'x-goog-api-key':key}});
-    if(r.ok){
-      if(window.YamiNative) YamiNative.saveKey('gemini_key',key);
+    const res=await nativeCall('geminiTest',[key]);
+    if(ok(res)){
+      YamiNative.saveKey('gemini_key',key);
       $('gemini-input').value='';
       $('gemini-input').placeholder='সেভ করা আছে ✔';
       st.textContent='✔ Key যাচাই হয়ে সেভ হয়েছে';
       toast('Gemini key সেভ হয়েছে');
     }else{
-      let msg='';try{msg=(await r.json()).error?.message||'';}catch(e){}
-      st.textContent='✖ Key গ্রহণ হয়নি ('+r.status+') '+msg;
+      st.textContent='✖ '+errorMessage(res);
     }
-  }catch(e){st.textContent='নেটওয়ার্ক সমস্যা: '+e.message;}
+  }catch(e){st.textContent='✖ '+e.message;}
 }
 
 function saveSettings(){
-  const lang=$('lang-select');
-  if(lang) localStorage.setItem('yami_lang',lang.value);
+  const l=$('lang-select'),m=$('mode-select');
+  if(l){state.lang=l.value;localStorage.setItem('yami_lang',l.value);}
+  if(m){state.mode=m.value;localStorage.setItem('yami_mode',m.value);}
+  updateModeLabel();
   toast('সেটিংস সেভ হয়েছে');
+}
+function updateModeLabel(){$('chat-mode').textContent=MODES[state.mode][0]+' · '+LANGS[state.lang][0];}
+
+// ---- Chat ----
+function openChat(){
+  $('chat').classList.add('open');
+  if(!state.greeted){addMsg('ai','নমস্কার! আমি YAMI। কী জানতে চান?');state.greeted=true;}
+  updateModeLabel();
+}
+function closeChat(){$('chat').classList.remove('open');}
+
+function addMsg(role,text,imgUrl){
+  const d=document.createElement('div');
+  d.className='bubble '+(role==='me'?'me':'ai');
+  if(imgUrl){const im=document.createElement('img');im.src=imgUrl;d.appendChild(im);}
+  const t=document.createElement('div');t.textContent=text;d.appendChild(t);
+  $('msgs').appendChild(d);
+  $('msgs').scrollTop=$('msgs').scrollHeight;
+  return d;
+}
+
+function onPickFile(input){
+  const f=input.files&&input.files[0];
+  if(!f) return;
+  if(f.size>10*1024*1024){toast('ছবি 10MB-এর কম হতে হবে');input.value='';return;}
+  const r=new FileReader();
+  r.onload=()=>{
+    const url=r.result;
+    state.pendingImage={mime:f.type||'image/jpeg',data:url.split(',')[1],url};
+    $('preview-img').src=url;
+    $('preview').classList.add('show');
+    input.value='';
+    openChat();
+  };
+  r.readAsDataURL(f);
+}
+function clearImage(){
+  state.pendingImage=null;
+  $('preview').classList.remove('show');
+  $('preview-img').src='';
+}
+
+function setBusy(b){state.busy=b;$('send-btn').disabled=b;}
+
+async function askGemini(body){
+  let lastErr='উত্তর পাওয়া যায়নি';
+  for(const model of MODELS){
+    const res=await nativeCall('geminiChat',[model,JSON.stringify(body)]);
+    if(ok(res)){
+      const data=safeJson(res.body);
+      const parts=(data&&data.candidates&&data.candidates[0]&&data.candidates[0].content&&data.candidates[0].content.parts)||[];
+      const text=parts.map(p=>p.text||'').join('').trim();
+      if(text) return text;
+      lastErr=(data&&data.promptFeedback)?'এই বার্তাটি Gemini ব্লক করেছে':'খালি উত্তর এসেছে';
+      break;
+    }
+    lastErr=errorMessage(res);
+    if(res.code!==404) break;
+  }
+  throw new Error(lastErr);
+}
+
+async function sendChat(){
+  if(state.busy) return;
+  const input=$('chat-input');
+  const text=input.value.trim();
+  const img=state.pendingImage;
+  if(!text && !img) return;
+  if(!window.YamiNative){addMsg('ai','Android bridge নেই। APK-তে চালালে কাজ করবে।');return;}
+  if(!YamiNative.hasKey()){addMsg('ai','আগে ⚙️ → Gemini API-তে key যাচাই করে সেভ করুন।');return;}
+
+  const userParts=[];
+  if(text) userParts.push({text});
+  if(img) userParts.push({inlineData:{mimeType:img.mime,data:img.data}});
+  const histParts=[{text: text || '[ছবি পাঠানো হয়েছে]'}];
+
+  addMsg('me',text||'',img?img.url:null);
+  input.value='';
+  clearImage();
+  setBusy(true);
+  const typing=addMsg('ai','…');
+  typing.classList.add('typing');
+
+  if(state.history.length>20) state.history=state.history.slice(-20);
+  const body={
+    systemInstruction:{parts:[{text:MODES[state.mode][1]+' '+LANGS[state.lang][1]}]},
+    contents:[...state.history,{role:'user',parts:userParts}]
+  };
+  try{
+    const reply=await askGemini(body);
+    typing.remove();
+    addMsg('ai',reply);
+    state.history.push({role:'user',parts:histParts});
+    state.history.push({role:'model',parts:[{text:reply}]});
+  }catch(e){
+    typing.remove();
+    addMsg('ai','⚠ '+e.message);
+  }
+  setBusy(false);
 }
 
 window.addEventListener('DOMContentLoaded',()=>{
   updateStatus();
-  const saved=localStorage.getItem('yami_lang');
-  if(saved&&$('lang-select')) $('lang-select').value=saved;
+  const l=localStorage.getItem('yami_lang');
+  const m=localStorage.getItem('yami_mode');
+  if(l&&LANGS[l]) state.lang=l;
+  if(m&&MODES[m]) state.mode=m;
+  if($('lang-select')) $('lang-select').value=state.lang;
+  if($('mode-select')) $('mode-select').value=state.mode;
+  $('chat-input').addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}
+  });
 });
 </script>
 </body>
