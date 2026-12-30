@@ -24,9 +24,15 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private static final int REQ_PICK_FILE = 1001;
+    private static final String GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+    private static final String GROQ_BASE = "https://api.groq.com/openai/v1";
+    private static final String ELEVEN_BASE = "https://api.elevenlabs.io/v1";
+
     private SharedPreferences securePrefs;
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
@@ -113,8 +119,19 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    private void deliver(final String id, final int code, final String text) {
+        final String payload = "{\"code\":" + code + ",\"body\":" + JSONObject.quote(text) + "}";
+        final String js = "onNativeResult(" + JSONObject.quote(id) + "," + JSONObject.quote(payload) + ")";
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
     private void request(final String id, final String method, final String url,
-                         final String key, final String body) {
+                         final String headerName, final String headerValue, final String body) {
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -125,7 +142,7 @@ public class MainActivity extends Activity {
                     c.setRequestMethod(method);
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(90000);
-                    c.setRequestProperty("x-goog-api-key", key == null ? "" : key);
+                    c.setRequestProperty(headerName, headerValue == null ? "" : headerValue);
                     if (body != null) {
                         c.setDoOutput(true);
                         c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
@@ -140,16 +157,24 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     text = String.valueOf(e.getMessage());
                 }
-                final String payload = "{\"code\":" + code + ",\"body\":" + JSONObject.quote(text) + "}";
-                final String js = "onNativeResult(" + JSONObject.quote(id) + "," + JSONObject.quote(payload) + ")";
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        webView.evaluateJavascript(js, null);
-                    }
-                });
+                deliver(id, code, text);
             }
         }).start();
+    }
+
+    private String[] keysOf(String name) {
+        String raw = securePrefs.getString(name, "");
+        List<String> out = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String k = part.trim();
+            if (!k.isEmpty()) out.add(k);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    private String firstKey(String name) {
+        String[] keys = keysOf(name);
+        return keys.length > 0 ? keys[0] : "";
     }
 
     class Bridge {
@@ -160,30 +185,57 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public boolean hasKey() {
-            return !securePrefs.getString("gemini_key", "").isEmpty();
+        public boolean hasKey(String name) {
+            return allowed(name) && keysOf(name).length > 0;
+        }
+
+        @JavascriptInterface
+        public int keyCount(String name) {
+            return allowed(name) ? keysOf(name).length : 0;
         }
 
         @JavascriptInterface
         public void saveKey(String name, String value) {
             if (allowed(name)) {
-                securePrefs.edit().putString(name, value == null ? "" : value).apply();
+                securePrefs.edit().putString(name, value == null ? "" : value.trim()).apply();
             }
         }
 
         @JavascriptInterface
         public void geminiTest(String id, String key) {
-            request(id, "GET", "https://generativelanguage.googleapis.com/v1beta/models", key, null);
+            request(id, "GET", GEMINI_BASE + "/models", "x-goog-api-key", key, null);
         }
 
         @JavascriptInterface
         public void geminiChat(String id, String model, String body) {
             if (model == null || !model.matches("[A-Za-z0-9._-]+")) {
-                request(id, "GET", "https://generativelanguage.googleapis.com/v1beta/models", "", null);
+                deliver(id, 400, "invalid model");
                 return;
             }
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
-            request(id, "POST", url, securePrefs.getString("gemini_key", ""), body);
+            request(id, "POST", GEMINI_BASE + "/models/" + model + ":generateContent",
+                    "x-goog-api-key", firstKey("gemini_key"), body);
+        }
+
+        @JavascriptInterface
+        public void groqTest(String id, String key) {
+            request(id, "GET", GROQ_BASE + "/models", "Authorization", "Bearer " + key, null);
+        }
+
+        @JavascriptInterface
+        public void groqChat(String id, int index, String body) {
+            String[] keys = keysOf("groq_key");
+            if (keys.length == 0) {
+                deliver(id, 401, "Groq key সেভ করা নেই");
+                return;
+            }
+            int i = Math.max(0, Math.min(index, keys.length - 1));
+            request(id, "POST", GROQ_BASE + "/chat/completions",
+                    "Authorization", "Bearer " + keys[i], body);
+        }
+
+        @JavascriptInterface
+        public void elevenTest(String id, String key) {
+            request(id, "GET", ELEVEN_BASE + "/user", "xi-api-key", key, null);
         }
     }
 }
