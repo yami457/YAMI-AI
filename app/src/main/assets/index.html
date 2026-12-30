@@ -35,6 +35,7 @@ html,body{height:100%;background:var(--bg);color:#f5f3ff;font-family:system-ui,s
 .panel.open{display:block}
 .panel input,.panel select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--blue);background:rgba(0,0,0,.4);color:#fff;font-size:14px;margin:6px 0}
 .panel button{width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(90deg,var(--pink),var(--purple));color:#fff;font-weight:700;margin-top:6px}
+.card{margin:12px 0;padding:12px;border-radius:16px;background:var(--glass);border:1px solid var(--purple)}
 .note,.hint{font-size:12px;opacity:.75;margin-top:6px}
 .save{width:100%;margin-top:18px;padding:16px;border-radius:20px;border:none;background:linear-gradient(90deg,var(--pink),var(--purple),var(--blue));color:#fff;font-size:16px;font-weight:800;box-shadow:0 0 18px rgba(236,72,153,.5)}
 #chat{position:fixed;inset:0;z-index:8;background:#0b0618;display:none;flex-direction:column}
@@ -115,7 +116,7 @@ const $=id=>document.getElementById(id);
 let toastTimer;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);}
 function soon(name){toast(name+' ফিচারটি পরের ধাপে যুক্ত হবে।');}
-function openSettings(){$('settings').classList.add('open');}
+function openSettings(){$('settings').classList.add('open');refreshConnStatus();}
 function closeSettings(){$('settings').classList.remove('open');}
 
 function updateStatus(){const on=navigator.onLine;const s=$('status');s.textContent=on?'● Connected':'● Offline';s.className='status '+(on?'on':'off');}
@@ -138,19 +139,32 @@ const LANGS={
   hi:['हिन्दी','Reply in Hindi unless the user writes in another language.']
 };
 const MODELS=['gemini-3.8-flash','gemini-2.5-flash'];
+const GROQ_MODEL='llama-3.3-70b-versatile';
 
 const state={history:[],pendingImage:null,mode:'normal',lang:'bn',busy:false,greeted:false};
 
 const MENU=[
   ['lang','🌐 Language'],['mode','🎭 Choose AI Mode'],['themes','🎨 Themes (38+)'],['voice','🔊 Voice and Volume'],
-  ['gemini','🔑 Gemini API'],['app','📱 App and Background'],['alerts','📢 Call & Message Alerts'],['owner','🔐 Owner Voice'],
+  ['gemini','🔑 Connections (AI keys)'],['app','📱 App and Background'],['alerts','📢 Call & Message Alerts'],['owner','🔐 Owner Voice'],
   ['wake','👂 YAMI Wake Up'],['aware','🧠 Awareness'],['train','🎓 Train YAMI'],['contacts','📇 Contacts'],['license','🪪 License']
 ];
 
+function connectionsHTML(){
+  return '<p class="hint">প্রতিটি key যাচাই হলে সেভ হবে। Key অ্যাপের এনক্রিপ্টেড storage-এ থাকবে।</p>'
+    +'<div class="card"><b>Gemini</b> <span id="st-gemini" class="hint"></span>'
+    +'<input id="in-gemini" type="password" placeholder="Gemini API key">'
+    +'<button onclick="connect(\'gemini\')">যাচাই ও সেভ</button><p id="msg-gemini" class="hint"></p></div>'
+    +'<div class="card"><b>Groq</b> <span id="st-groq" class="hint"></span>'
+    +'<input id="in-groq" type="password" placeholder="Groq key (একাধিক হলে কমা দিয়ে)">'
+    +'<button onclick="connect(\'groq\')">যাচাই ও সেভ</button><p id="msg-groq" class="hint"></p></div>'
+    +'<div class="card"><b>ElevenLabs (ঐচ্ছিক)</b> <span id="st-eleven" class="hint"></span>'
+    +'<input id="in-eleven" type="password" placeholder="ElevenLabs key">'
+    +'<button onclick="connect(\'eleven\')">যাচাই ও সেভ</button><p id="msg-eleven" class="hint"></p></div>';
+}
 function panelHTML(id){
   if(id==='lang') return '<select id="lang-select">'+Object.entries(LANGS).map(([k,v])=>'<option value="'+k+'">'+v[0]+'</option>').join('')+'</select><p class="hint">AI-র উত্তরের ভাষা। Save Settings চাপলে সেভ হবে।</p>';
   if(id==='mode') return '<select id="mode-select">'+Object.entries(MODES).map(([k,v])=>'<option value="'+k+'">'+v[0]+'</option>').join('')+'</select><p class="hint">AI-র ব্যক্তিত্ব। Save Settings চাপলে সেভ হবে।</p>';
-  if(id==='gemini') return '<input id="gemini-input" type="password" placeholder="Gemini API key"><button onclick="saveGemini()">যাচাই করে সেভ করুন</button><p id="gemini-status" class="hint"></p>';
+  if(id==='gemini') return connectionsHTML();
   return '<p class="note">এই সেটিং পরের ধাপে যুক্ত হবে।</p>';
 }
 
@@ -181,31 +195,47 @@ function nativeCall(fn,args){
 function safeJson(s){try{return JSON.parse(s);}catch(e){return null;}}
 function errorMessage(res){
   const d=safeJson(res.body);
-  const m=(d&&d.error&&d.error.message)||res.body||'নেটওয়ার্ক সমস্যা';
+  const m=(d&&d.error&&(d.error.message||d.error))||res.body||'নেটওয়ার্ক সমস্যা';
   return 'ত্রুটি ('+res.code+'): '+String(m).slice(0,200);
 }
 function ok(res){return res.code>=200&&res.code<300;}
 
-// ---- Settings ----
-async function saveGemini(){
-  const key=$('gemini-input').value.trim();
-  const st=$('gemini-status');
-  if(!key){toast('Gemini key লিখুন');return;}
-  st.textContent='যাচাই করা হচ্ছে...';
+// ---- Connections ----
+const CONN={
+  gemini:{name:'gemini_key',test:'geminiTest',label:'Gemini'},
+  groq:{name:'groq_key',test:'groqTest',label:'Groq'},
+  eleven:{name:'elevenlabs_key',test:'elevenTest',label:'ElevenLabs'}
+};
+async function connect(kind){
+  const input=$('in-'+kind), msg=$('msg-'+kind);
+  const raw=input.value.trim();
+  if(!raw){toast(CONN[kind].label+' key লিখুন');return;}
+  if(!window.YamiNative){toast('Android bridge নেই');return;}
+  const testKey=raw.split(',')[0].trim();
+  msg.textContent='যাচাই হচ্ছে...';
   try{
-    const res=await nativeCall('geminiTest',[key]);
+    const res=await nativeCall(CONN[kind].test,[testKey]);
     if(ok(res)){
-      YamiNative.saveKey('gemini_key',key);
-      $('gemini-input').value='';
-      $('gemini-input').placeholder='সেভ করা আছে ✔';
-      st.textContent='✔ Key যাচাই হয়ে সেভ হয়েছে';
-      toast('Gemini key সেভ হয়েছে');
+      YamiNative.saveKey(CONN[kind].name,raw);
+      input.value='';
+      input.placeholder='সেভ করা আছে ✔';
+      msg.textContent='✔ যাচাই হয়ে সেভ হয়েছে';
+      toast(CONN[kind].label+' সেভ হয়েছে');
     }else{
-      st.textContent='✖ '+errorMessage(res);
+      msg.textContent='✖ '+errorMessage(res);
     }
-  }catch(e){st.textContent='✖ '+e.message;}
+  }catch(e){msg.textContent='✖ '+e.message;}
+  refreshConnStatus();
+}
+function refreshConnStatus(){
+  if(!window.YamiNative) return;
+  const g=YamiNative.keyCount('gemini_key'), r=YamiNative.keyCount('groq_key'), e=YamiNative.keyCount('elevenlabs_key');
+  if($('st-gemini')) $('st-gemini').textContent=g>0?'● সেভ আছে':'● নেই';
+  if($('st-groq')) $('st-groq').textContent=r>0?'● '+r+'টি key':'● নেই';
+  if($('st-eleven')) $('st-eleven').textContent=e>0?'● সেভ আছে':'● নেই';
 }
 
+// ---- Settings ----
 function saveSettings(){
   const l=$('lang-select'),m=$('mode-select');
   if(l){state.lang=l.value;localStorage.setItem('yami_lang',l.value);}
@@ -274,6 +304,30 @@ async function askGemini(body){
   throw new Error(lastErr);
 }
 
+async function askGroq(plain,index){
+  if(plain.hasImage) throw new Error('ছবি শুধু Gemini-তে কাজ করে');
+  const body={model:GROQ_MODEL,messages:[{role:'system',content:plain.system},...plain.messages]};
+  const res=await nativeCall('groqChat',[index,JSON.stringify(body)]);
+  if(!ok(res)) throw new Error(errorMessage(res));
+  const data=safeJson(res.body);
+  const text=(data&&data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||'';
+  if(!text.trim()) throw new Error('খালি উত্তর এসেছে');
+  return text.trim();
+}
+
+async function askAI(geminiBody,plain){
+  const errors=[];
+  if(YamiNative.keyCount('gemini_key')>0){
+    try{return await askGemini(geminiBody);}catch(e){errors.push('Gemini: '+e.message);}
+  }
+  const n=YamiNative.keyCount('groq_key');
+  for(let i=0;i<n;i++){
+    try{return await askGroq(plain,i);}catch(e){errors.push('Groq: '+e.message);}
+  }
+  if(!errors.length) throw new Error('কোনো AI key সেভ নেই। ⚙️ → Connections-এ যোগ করুন।');
+  throw new Error(errors.join(' | '));
+}
+
 async function sendChat(){
   if(state.busy) return;
   const input=$('chat-input');
@@ -281,12 +335,15 @@ async function sendChat(){
   const img=state.pendingImage;
   if(!text && !img) return;
   if(!window.YamiNative){addMsg('ai','Android bridge নেই। APK-তে চালালে কাজ করবে।');return;}
-  if(!YamiNative.hasKey()){addMsg('ai','আগে ⚙️ → Gemini API-তে key যাচাই করে সেভ করুন।');return;}
+  if(YamiNative.keyCount('gemini_key')===0 && YamiNative.keyCount('groq_key')===0){
+    addMsg('ai','আগে ⚙️ → Connections-এ কমপক্ষে একটি AI key যাচাই করে সেভ করুন।');
+    return;
+  }
 
   const userParts=[];
   if(text) userParts.push({text});
   if(img) userParts.push({inlineData:{mimeType:img.mime,data:img.data}});
-  const histParts=[{text: text || '[ছবি পাঠানো হয়েছে]'}];
+  const userText=text||'[ছবি পাঠানো হয়েছে]';
 
   addMsg('me',text||'',img?img.url:null);
   input.value='';
@@ -296,15 +353,24 @@ async function sendChat(){
   typing.classList.add('typing');
 
   if(state.history.length>20) state.history=state.history.slice(-20);
-  const body={
-    systemInstruction:{parts:[{text:MODES[state.mode][1]+' '+LANGS[state.lang][1]}]},
+  const system=MODES[state.mode][1]+' '+LANGS[state.lang][1];
+  const geminiBody={
+    systemInstruction:{parts:[{text:system}]},
     contents:[...state.history,{role:'user',parts:userParts}]
   };
+  const plain={
+    system:system,
+    hasImage:!!img,
+    messages:[
+      ...state.history.map(h=>({role:h.role==='model'?'assistant':'user',content:h.parts.map(p=>p.text||'').join('')})),
+      {role:'user',content:userText}
+    ]
+  };
   try{
-    const reply=await askGemini(body);
+    const reply=await askAI(geminiBody,plain);
     typing.remove();
     addMsg('ai',reply);
-    state.history.push({role:'user',parts:histParts});
+    state.history.push({role:'user',parts:[{text:userText}]});
     state.history.push({role:'model',parts:[{text:reply}]});
   }catch(e){
     typing.remove();
@@ -321,6 +387,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   if(m&&MODES[m]) state.mode=m;
   if($('lang-select')) $('lang-select').value=state.lang;
   if($('mode-select')) $('mode-select').value=state.mode;
+  refreshConnStatus();
   $('chat-input').addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat();}
   });
