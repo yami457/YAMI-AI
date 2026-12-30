@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>YAMI AI</title>
+<style>
+:root{--bg:#07040f;--purple:#a855f7;--pink:#ec4899;--blue:#38bdf8;--gold:#facc15;--glass:rgba(255,255,255,.07)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:#f5f3ff;font-family:system-ui,sans-serif;overflow:hidden}
+#home{position:fixed;inset:0;background:url('yami.jpg') center top/cover no-repeat}
+#home::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,4,15,.85),rgba(7,4,15,.1) 35%,rgba(7,4,15,.1) 60%,rgba(7,4,15,.95))}
+.layer{position:absolute;left:0;right:0;z-index:2}
+.top{top:0;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.logo{font-size:22px;font-weight:800;letter-spacing:3px;background:linear-gradient(90deg,var(--gold),var(--pink),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{font-size:11px;opacity:.75;margin-top:2px}
+.right{display:flex;gap:8px;align-items:center}
+.status{font-size:11px;padding:5px 10px;border-radius:20px;background:var(--glass);border:1px solid var(--blue);white-space:nowrap}
+.status.on{color:#4ade80}.status.off{color:#f87171}
+.glow-btn{width:44px;height:44px;border-radius:50%;background:var(--glass);border:1.5px solid var(--gold);color:var(--gold);font-size:18px;box-shadow:0 0 12px rgba(250,204,21,.45);backdrop-filter:blur(10px);cursor:pointer}
+.bottom{bottom:0;padding:16px 16px 22px}
+.listen{text-align:center;font-size:12px;margin-bottom:12px;opacity:.85}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#64748b;margin-right:6px}
+.listen.active .dot{background:#4ade80;box-shadow:0 0 10px #4ade80;animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.5)}}
+.orb-wrap{display:flex;justify-content:center;margin-bottom:14px}
+.orb{width:86px;height:86px;border-radius:50%;border:2px solid var(--pink);background:radial-gradient(circle,#c026d3,#4c1d95);font-size:32px;box-shadow:0 0 25px var(--pink),0 0 50px rgba(168,85,247,.5);cursor:pointer;transition:transform .2s}
+.orb:active{transform:scale(.94)}
+.tiles{display:flex;justify-content:space-between;gap:8px}
+.tile{flex:1;padding:12px 2px;border-radius:18px;background:var(--glass);backdrop-filter:blur(12px);border:1.5px solid var(--c);box-shadow:0 0 14px var(--c);color:#f5f3ff;font-size:11px;cursor:pointer}
+.tile span{display:block;font-size:20px;margin-bottom:4px}
+#settings{position:fixed;inset:0;z-index:10;background:rgba(7,4,15,.97);transform:translateX(100%);transition:transform .35s ease;overflow-y:auto;padding:16px 16px 40px}
+#settings.open{transform:none}
+.sthead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.menu-item{display:block;width:100%;margin:10px 0 4px;padding:14px 18px;border-radius:18px;background:var(--glass);border:1.5px solid var(--purple);box-shadow:0 0 12px rgba(168,85,247,.35);color:var(--gold);font-size:15px;text-align:left;cursor:pointer}
+.panel{display:none;padding:10px 6px 6px}
+.panel.open{display:block}
+.panel input,.panel select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--blue);background:rgba(0,0,0,.4);color:#fff;font-size:14px;margin:6px 0}
+.panel button{width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(90deg,var(--pink),var(--purple));color:#fff;font-weight:700;margin-top:6px}
+.note,.hint{font-size:12px;opacity:.75;margin-top:6px}
+.save{width:100%;margin-top:18px;padding:16px;border-radius:20px;border:none;background:linear-gradient(90deg,var(--pink),var(--purple),var(--blue));color:#fff;font-size:16px;font-weight:800;box-shadow:0 0 18px rgba(236,72,153,.5)}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,140px);background:rgba(20,10,35,.95);border:1px solid var(--gold);color:#fff;padding:10px 18px;border-radius:20px;font-size:13px;transition:transform .3s;z-index:20;max-width:90%;text-align:center}
+#toast.show{transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div id="home">
+  <div class="layer top">
+    <div><div class="logo">YAMI AI (闇)</div><div class="tag">Silent Darkness, Infinite Intelligence</div></div>
+    <div class="right">
+      <span id="status" class="status">...</span>
+      <button class="glow-btn" onclick="soon('নোটিফিকেশন')">🔔</button>
+      <button class="glow-btn" onclick="openSettings()">⚙️</button>
+    </div>
+  </div>
+  <div class="layer bottom">
+    <div id="listen" class="listen"><span class="dot"></span>Voice listening: বন্ধ</div>
+    <div class="orb-wrap"><button class="orb" onclick="soon('Voice call')">📞</button></div>
+    <div class="tiles">
+      <button class="tile" style="--c:#38bdf8" onclick="soon('Chat')"><span>💬</span>Chat</button>
+      <button class="tile" style="--c:#ec4899" onclick="soon('Camera')"><span>📷</span>Camera</button>
+      <button class="tile" style="--c:#facc15" onclick="soon('Gallery')"><span>🖼️</span>Gallery</button>
+      <button class="tile" style="--c:#a855f7" onclick="soon('Screen sharing')"><span>🖥️</span>Share</button>
+    </div>
+  </div>
+</div>
+
+<div id="settings">
+  <div class="sthead"><span class="logo" style="font-size:20px">Settings</span><button class="glow-btn" onclick="closeSettings()">✕</button></div>
+  <div id="menu"></div>
+  <button class="save" onclick="saveSettings()">💾 Save Settings</button>
+</div>
+<div id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let toastTimer;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);}
+function soon(name){toast(name+' ফিচারটি এখনো যুক্ত হয়নি। পরের ধাপে আসবে।');}
+function openSettings(){$('settings').classList.add('open');}
+function closeSettings(){$('settings').classList.remove('open');}
+
+function updateStatus(){const on=navigator.onLine;const s=$('status');s.textContent=on?'● Connected':'● Offline';s.className='status '+(on?'on':'off');}
+window.addEventListener('online',updateStatus);
+window.addEventListener('offline',updateStatus);
+
+const MENU=[
+  ['lang','🌐 Language'],['mode','🎭 Choose AI Mode'],['themes','🎨 Themes (38+)'],['voice','🔊 Voice and Volume'],
+  ['gemini','🔑 Gemini API'],['app','📱 App and Background'],['alerts','📢 Call & Message Alerts'],['owner','🔐 Owner Voice'],
+  ['wake','👂 YAMI Wake Up'],['aware','🧠 Awareness'],['train','🎓 Train YAMI'],['contacts','📇 Contacts'],['license','🪪 License']
+];
+
+function panelHTML(id){
+  if(id==='lang') return '<select id="lang-select"><option value="bn">বাংলা</option><option value="en">English</option><option value="ja">日本語</option><option value="hi">हिन्दी</option></select><p class="hint">অ্যাপের ভাষা। Save Settings চাপলে সেভ হবে।</p>';
+  if(id==='gemini') return '<input id="gemini-input" type="password" placeholder="Gemini API key"><button onclick="saveGemini()">যাচাই করে সেভ করুন</button><p id="gemini-status" class="hint"></p>';
+  return '<p class="note">এই সেটিং পরের ধাপে যুক্ত হবে।</p>';
+}
+
+const menu=$('menu');
+MENU.forEach(([id,label])=>{
+  const b=document.createElement('button');
+  b.className='menu-item';b.textContent=label;
+  const p=document.createElement('div');
+  p.className='panel';p.id='p-'+id;p.innerHTML=panelHTML(id);
+  b.onclick=()=>p.classList.toggle('open');
+  menu.append(b,p);
+});
+
+async function saveGemini(){
+  const key=$('gemini-input').value.trim();
+  const st=$('gemini-status');
+  if(!key){toast('Gemini key লিখুন');return;}
+  if(!navigator.onLine){toast('ইন্টারনেট সংযোগ নেই');return;}
+  st.textContent='যাচাই করা হচ্ছে...';
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models',{headers:{'x-goog-api-key':key}});
+    if(r.ok){
+      if(window.YamiNative) YamiNative.saveKey('gemini_key',key);
+      $('gemini-input').value='';
+      $('gemini-input').placeholder='সেভ করা আছে ✔';
+      st.textContent='✔ Key যাচাই হয়ে সেভ হয়েছে';
+      toast('Gemini key সেভ হয়েছে');
+    }else{
+      let msg='';try{msg=(await r.json()).error?.message||'';}catch(e){}
+      st.textContent='✖ Key গ্রহণ হয়নি ('+r.status+') '+msg;
+    }
+  }catch(e){st.textContent='নেটওয়ার্ক সমস্যা: '+e.message;}
+}
+
+function saveSettings(){
+  const lang=$('lang-select');
+  if(lang) localStorage.setItem('yami_lang',lang.value);
+  toast('সেটিংস সেভ হয়েছে');
+}
+
+window.addEventListener('DOMContentLoaded',()=>{
+  updateStatus();
+  const saved=localStorage.getItem('yami_lang');
+  if(saved&&$('lang-select')) $('lang-select').value=saved;
+});
+</script>
+</body>
+</html>
