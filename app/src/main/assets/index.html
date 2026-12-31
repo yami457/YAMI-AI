@@ -139,7 +139,7 @@ const LANGS={
   hi:['हिन्दी','Reply in Hindi unless the user writes in another language.']
 };
 const MODELS=['gemini-3.8-flash','gemini-2.5-flash'];
-const GROQ_MODEL='llama-3.3-70b-versatile';
+const GROQ_MODEL='';
 
 const state={history:[],pendingImage:null,mode:'normal',lang:'bn',busy:false,greeted:false};
 
@@ -217,6 +217,7 @@ async function connect(kind){
     const res=await nativeCall(CONN[kind].test,[testKey]);
     if(ok(res)){
       YamiNative.saveKey(CONN[kind].name,raw);
+      if(kind==='groq') pickGroqModel(res.body);
       input.value='';
       input.placeholder='সেভ করা আছে ✔';
       msg.textContent='✔ যাচাই হয়ে সেভ হয়েছে';
@@ -226,6 +227,12 @@ async function connect(kind){
     }
   }catch(e){msg.textContent='✖ '+e.message;}
   refreshConnStatus();
+}
+function pickGroqModel(body){
+  const d=safeJson(body);
+  const ids=((d&&d.data)||[]).map(m=>m.id).filter(id=>!/whisper|tts|guard|embed|orpheus/i.test(id));
+  const pick=ids.find(id=>/llama/i.test(id))||ids[0];
+  if(pick) localStorage.setItem('groq_model',pick);
 }
 function refreshConnStatus(){
   if(!window.YamiNative) return;
@@ -306,7 +313,9 @@ async function askGemini(body){
 
 async function askGroq(plain,index){
   if(plain.hasImage) throw new Error('ছবি শুধু Gemini-তে কাজ করে');
-  const body={model:GROQ_MODEL,messages:[{role:'system',content:plain.system},...plain.messages]};
+  const gm=localStorage.getItem('groq_model')||GROQ_MODEL;
+  if(!gm) throw new Error('Groq মডেল জানা নেই। Connections-এ Groq key আবার যাচাই করুন।');
+  const body={model:gm,messages:[{role:'system',content:plain.system},...plain.messages]};
   const res=await nativeCall('groqChat',[index,JSON.stringify(body)]);
   if(!ok(res)) throw new Error(errorMessage(res));
   const data=safeJson(res.body);
