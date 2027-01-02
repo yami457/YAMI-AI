@@ -25,12 +25,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yami.ai.R
+import com.yami.ai.ui.orb.OrbCanvas
+import com.yami.ai.ui.orb.OrbState
 import com.yami.ai.ui.theme.Ink
 import com.yami.ai.ui.theme.NeonBlue
 import com.yami.ai.ui.theme.NeonGold
 
 @Composable
-fun HomeScreen(hasKey: Boolean, onSettings: () -> Unit) {
+fun HomeScreen(
+    hasKey: Boolean,
+    orbState: OrbState,
+    level: Float,
+    status: String,
+    onOrbTap: () -> Unit,
+    onSettings: () -> Unit
+) {
     Box(Modifier.fillMaxSize()) {
         Image(
             painter = painterResource(R.drawable.yami),
@@ -61,12 +70,21 @@ fun HomeScreen(hasKey: Boolean, onSettings: () -> Unit) {
             }
         }
 
+        OrbCanvas(
+            state = orbState,
+            level = level,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(280.dp)
+                .clickable { onOrbTap() }
+        )
+
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = if (hasKey) "standby" else "Gemini key যোগ করুন ⚙",
+                text = if (hasKey) status else "Gemini key যোগ করুন ⚙",
                 color = NeonBlue,
                 fontSize = 12.sp
             )
