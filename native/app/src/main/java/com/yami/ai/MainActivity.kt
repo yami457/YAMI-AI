@@ -2,36 +2,51 @@ package com.yami.ai
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.yami.ai.data.SecureStore
+import com.yami.ai.ui.home.HomeScreen
+import com.yami.ai.ui.settings.SettingsScreen
+import com.yami.ai.ui.theme.Bg
+import com.yami.ai.ui.theme.Ink
+import com.yami.ai.ui.theme.NeonGold
+import com.yami.ai.ui.theme.NeonPurple
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { YamiStartScreen() }
-    }
-}
+        setContent {
+            val colors = darkColorScheme(
+                primary = NeonPurple,
+                background = Bg,
+                surface = Bg,
+                onBackground = Ink,
+                onSurface = Ink,
+                onPrimary = Ink
+            )
+            MaterialTheme(colorScheme = colors) {
+                val store = remember { SecureStore(applicationContext) }
+                var screen by remember { mutableStateOf("home") }
+                var hasKey by remember { mutableStateOf(store.hasGeminiKey()) }
 
-@Composable
-fun YamiStartScreen() {
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "YAMI AI",
-            color = Color(0xFFC084FC),
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Light
-        )
+                BackHandler(enabled = screen == "settings") { screen = "home" }
+
+                if (screen == "settings") {
+                    SettingsScreen(
+                        store = store,
+                        onBack = { screen = "home" },
+                        onKeyChanged = { hasKey = store.hasGeminiKey() }
+                    )
+                } else {
+                    HomeScreen(hasKey = hasKey, onSettings = { screen = "settings" })
+                }
+            }
+        }
     }
 }
