@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                         status = voice.statusText,
                         onOrbTap = {
                             if (voice.active) {
-                                LiveService.stop(context)
+                                voice.stop()
                             } else if (!store.hasGeminiKey()) {
                                 voice.stop("আগে ⚙ থেকে Gemini key যোগ করুন")
                             } else {

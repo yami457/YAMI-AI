@@ -15,39 +15,63 @@ import androidx.core.content.ContextCompat
 import com.yami.ai.MainActivity
 import com.yami.ai.data.SecureStore
 
-// Keeps the Gemini Live session and the microphone alive while the app is in the background.
+// Foreground service: runs the Gemini Live session, and listens for "YAMI" while idle.
 class LiveService : Service() {
+    private lateinit var wake: WakeWord
+    private var alive = false
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        voice.onIdle = {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-        }
+        wake = WakeWord(applicationContext) { onWakeWord() }
+        voice.onIdle = { armWake() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            voice.stop()
+            shutdown()
             return START_NOT_STICKY
         }
         ServiceCompat.startForeground(
             this, NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         )
-        if (!voice.active) {
-            val key = SecureStore(applicationContext).getGeminiKey()
-            voice.start(key, VoiceController.DEFAULT_VOICE, VoiceController.SYSTEM_PROMPT)
-        }
+        alive = true
+        if (intent?.action == ACTION_START) startVoice() else armWake()
         return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        alive = false
+        wake.stop()
         voice.onIdle = null
         voice.stop()
         super.onDestroy()
+    }
+
+    private fun startVoice() {
+        wake.stop()
+        if (voice.active) return
+        val key = SecureStore(applicationContext).getGeminiKey()
+        voice.start(key, VoiceController.DEFAULT_VOICE, VoiceController.SYSTEM_PROMPT)
+    }
+
+    private fun armWake() {
+        if (alive && !voice.active) wake.start()
+    }
+
+    private fun onWakeWord() {
+        if (alive) startVoice()
+    }
+
+    private fun shutdown() {
+        alive = false
+        wake.stop()
+        voice.onIdle = null
+        voice.stop()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun createChannel() {
