@@ -25,6 +25,7 @@ class VoiceController {
     var active: Boolean = false
         private set
 
+    var onIdle: (() -> Unit)? = null
     private var session: LiveSession? = null
     private var mic: MicRecorder? = null
     private var player: PcmPlayer? = null
@@ -51,6 +52,7 @@ class VoiceController {
         orbState = OrbState.STANDBY
         level = 0f
         statusText = message
+        onIdle?.invoke()
     }
 
     private fun post(block: () -> Unit) {

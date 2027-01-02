@@ -2,6 +2,7 @@ package com.yami.ai
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -17,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.yami.ai.data.SecureStore
-import com.yami.ai.live.VoiceController
+import com.yami.ai.live.LiveService
 import com.yami.ai.ui.home.HomeScreen
 import com.yami.ai.ui.settings.SettingsScreen
 import com.yami.ai.ui.theme.Bg
@@ -39,15 +40,15 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 val context = LocalContext.current
                 val store = remember { SecureStore(applicationContext) }
-                val voice = remember { VoiceController() }
+                val voice = LiveService.voice
                 var screen by remember { mutableStateOf("home") }
                 var hasKey by remember { mutableStateOf(store.hasGeminiKey()) }
 
-                val micLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission()
-                ) { granted ->
-                    if (granted) {
-                        startVoice(store, voice)
+                val permLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestMultiplePermissions()
+                ) { grants ->
+                    if (grants[Manifest.permission.RECORD_AUDIO] == true) {
+                        LiveService.start(context)
                     } else {
                         voice.stop("মাইক্রোফোন অনুমতি দিন")
                     }
@@ -68,12 +69,23 @@ class MainActivity : ComponentActivity() {
                         level = voice.level,
                         status = voice.statusText,
                         onOrbTap = {
-                            when {
-                                voice.active -> voice.stop()
-                                !store.hasGeminiKey() -> voice.stop("আগে ⚙ থেকে Gemini key যোগ করুন")
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                                    PackageManager.PERMISSION_GRANTED -> startVoice(store, voice)
-                                else -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            if (voice.active) {
+                                LiveService.stop(context)
+                            } else if (!store.hasGeminiKey()) {
+                                voice.stop("আগে ⚙ থেকে Gemini key যোগ করুন")
+                            } else {
+                                val needed = mutableListOf(Manifest.permission.RECORD_AUDIO)
+                                if (Build.VERSION.SDK_INT >= 33) {
+                                    needed.add(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                val missing = needed.filter {
+                                    ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                                }
+                                if (missing.isEmpty()) {
+                                    LiveService.start(context)
+                                } else {
+                                    permLauncher.launch(missing.toTypedArray())
+                                }
                             }
                         },
                         onSettings = { screen = "settings" }
@@ -82,8 +94,4 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-}
-
-private fun startVoice(store: SecureStore, voice: VoiceController) {
-    voice.start(store.getGeminiKey(), VoiceController.DEFAULT_VOICE, VoiceController.SYSTEM_PROMPT)
 }
