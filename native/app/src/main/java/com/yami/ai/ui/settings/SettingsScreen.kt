@@ -86,6 +86,7 @@ fun SettingsScreen(
             }
             "Gemini API" -> GeminiPanel(store, onKeyChanged)
             "Language" -> LanguagePanel()
+            "Choose AI Mode" -> ModePanel()
             else -> Text(
                 "এই সেটিং পরের ধাপে যুক্ত হবে।",
                 color = Ink,
